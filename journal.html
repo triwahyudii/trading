@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRIXGOLD — Trading Journal</title>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              bg: '#0B0E14',
+              card: '#151A23',
+              cardHover: '#1C2330',
+              border: '#232B3A',
+              muted: '#8A94A6',
+            },
+            profit: '#10B981',
+            loss: '#EF4444',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #0B0E14;
+      color: #F3F4F6;
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Custom Scrollbar untuk tabel dan modal */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0E14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232B3A;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+
+    /* Efek glow halus pada kartu KPI */
+    .kpi-card {
+      background: linear-gradient(180deg, #171D27 0%, #131820 100%);
+      border: 1px solid #232B3A;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .kpi-card:hover {
+      border-color: #334155;
+      transform: translateY(-1px);
+    }
+
+    /* Animasi Toast Notification */
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Container (Pengganti alert()) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation & Header -->
+  <header class="sticky top-0 z-30 bg-[#0B0E14]/90 backdrop-blur-md border-b border-[#232B3A]">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        
+        <!-- Brand & Initial Balance Setting -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+              <i data-lucide="candlestick-chart" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">AlphaTerminal</h1>
+                <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Journal Pro</span>
+              </div>
+              <p class="text-xs text-[#8A94A6]">Analitik Performa & Manajemen Risiko Real-Time</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons & Initial Capital -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- Modal Awal Input -->
+          <div class="flex items-center bg-[#151A23] border border-[#232B3A] rounded-xl px-3 py-1.5 text-xs">
+            <span class="text-[#8A94A6] mr-2">Modal Awal:</span>
+            <span class="text-emerald-400 font-mono font-semibold mr-0.5">$</span>
+            <input 
+              type="number" 
+              id="initialCapitalInput" 
+              value="10000" 
+              min="1" 
+              step="100"
+              class="w-20 bg-transparent text-white font-mono font-semibold focus:outline-none tabular-nums"
+              title="Ubah modal awal akun trading Anda"
+            />
+          </div>
+
+          <!-- Daily & Monthly Drawdown Limits (Prop Firm Style) -->
+          <div class="flex items-center bg-[#151A23] border border-[#232B3A] rounded-xl px-3 py-1.5 text-xs gap-2.5">
+            <div class="flex items-center">
+              <span class="text-[#8A94A6] mr-1.5" title="Batas Maksimal Daily Drawdown (%)">Max Daily DD:</span>
+              <input 
+                type="number" 
+                id="dailyDdLimitInput" 
+                value="5" 
+                min="0.1" 
+                max="100"
+                step="0.5"
+                class="w-10 bg-transparent text-amber-400 font-mono font-semibold text-right focus:outline-none tabular-nums"
+              />
+              <span class="text-[#8A94A6] font-mono ml-0.5">%</span>
+            </div>
+            <span class="text-[#232B3A]">|</span>
+            <div class="flex items-center">
+              <span class="text-[#8A94A6] mr-1.5" title="Batas Maksimal Monthly Drawdown (%)">Monthly DD:</span>
+              <input 
+                type="number" 
+                id="monthlyDdLimitInput" 
+                value="10" 
+                min="0.1" 
+                max="100"
+                step="0.5"
+                class="w-10 bg-transparent text-rose-400 font-mono font-semibold text-right focus:outline-none tabular-nums"
+              />
+              <span class="text-[#8A94A6] font-mono ml-0.5">%</span>
+            </div>
+          </div>
+
+          <button 
+            onclick="exportToCSV()" 
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#151A23] hover:bg-[#1C2330] text-gray-200 border border-[#232B3A] transition cursor-pointer"
+          >
+            <i data-lucide="download" class="w-3.5 h-3.5 text-[#8A94A6]"></i>
+            <span>Export CSV</span>
+          </button>
+
+          <button 
+            onclick="openConfirmResetModal()" 
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#151A23] hover:bg-rose-500/10 text-gray-300 hover:text-rose-400 border border-[#232B3A] hover:border-rose-500/30 transition cursor-pointer"
+          >
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>Reset Data</span>
+          </button>
+
+          <button 
+            onclick="openTradeModal()" 
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-[#0B0E14] shadow-lg shadow-emerald-500/20 transition cursor-pointer"
+          >
+            <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+            <span>Tambah Trade</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="mt-4 pt-3 border-t border-[#232B3A]/70 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
+          <div class="flex items-center gap-1.5 text-xs text-[#8A94A6]">
+            <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+            <span>Filter:</span>
+          </div>
+
+          <!-- Filter Pair -->
+          <select id="filterPair" onchange="applyFilters()" class="bg-[#151A23] border border-[#232B3A] text-gray-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 cursor-pointer">
+            <option value="ALL">Semua Pair / Aset</option>
+          </select>
+
+          <!-- Filter Tipe -->
+          <select id="filterType" onchange="applyFilters()" class="bg-[#151A23] border border-[#232B3A] text-gray-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 cursor-pointer">
+            <option value="ALL">Semua Posisi (Long/Short)</option>
+            <option value="LONG">LONG (Buy)</option>
+            <option value="SHORT">SHORT (Sell)</option>
+          </select>
+
+          <!-- Filter Status -->
+          <select id="filterStatus" onchange="applyFilters()" class="bg-[#151A23] border border-[#232B3A] text-gray-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 cursor-pointer">
+            <option value="ALL">Semua Status</option>
+            <option value="WIN">WIN (Profit)</option>
+            <option value="LOSS">LOSS (Rugi)</option>
+            <option value="BE">BREAK EVEN</option>
+          </select>
+        </div>
+
+        <div class="text-xs text-[#8A94A6] flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="filterSummaryText">Menampilkan semua transaksi</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 1. KPI Cards Grid (6 Cards) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      
+      <!-- KPI 1: Total Net P&L -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Total Net P&L</span>
+          <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div>
+          <div id="kpiNetPnl" class="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-400">+$0.00</div>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span id="kpiGrowthBadge" class="text-[11px] font-mono font-medium px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">+0.00%</span>
+            <span class="text-[11px] text-[#8A94A6]">dari modal awal</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 2: Win Rate -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Win Rate</span>
+          <div class="p-1.5 rounded-lg bg-blue-500/10 text-blue-400">
+            <i data-lucide="target" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div>
+          <div id="kpiWinRate" class="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">0.0%</div>
+          <div class="w-full bg-[#0B0E14] h-1.5 rounded-full overflow-hidden mt-2 border border-[#232B3A]">
+            <div id="kpiWinRateBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: Profit Factor -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Profit Factor</span>
+          <div class="p-1.5 rounded-lg bg-purple-500/10 text-purple-400">
+            <i data-lucide="scale" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div>
+          <div id="kpiProfitFactor" class="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">0.00</div>
+          <div id="kpiGrossRatio" class="text-[11px] font-mono text-[#8A94A6] mt-1 truncate">
+            +$0 / -$0
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 4: Total Trades -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Total Trades</span>
+          <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
+            <i data-lucide="activity" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div>
+          <div id="kpiTotalTrades" class="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">0</div>
+          <div class="flex items-center gap-2 mt-1 text-[11px] font-mono">
+            <span id="kpiWinCount" class="text-emerald-400 font-semibold">0W</span>
+            <span class="text-[#232B3A]">|</span>
+            <span id="kpiLossCount" class="text-rose-400 font-semibold">0L</span>
+            <span class="text-[#232B3A]">|</span>
+            <span id="kpiBeCount" class="text-gray-400">0BE</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 5: Average Risk:Reward -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Avg Risk : Reward</span>
+          <div class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div>
+          <div id="kpiAvgRR" class="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">1 : 0.00</div>
+          <div id="kpiExpectancy" class="text-[11px] text-[#8A94A6] mt-1 font-mono">
+            Avg P&L: $0.00
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 6: Best & Worst Trade -->
+      <div class="kpi-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-[#8A94A6] mb-2">
+          <span>Best / Worst Trade</span>
+          <div class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400">
+            <i data-lucide="arrow-up-down" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span class="text-[#8A94A6]">Best:</span>
+            <span id="kpiBestTrade" class="text-emerald-400 font-semibold tabular-nums">+$0.00</span>
+          </div>
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span class="text-[#8A94A6]">Worst:</span>
+            <span id="kpiWorstTrade" class="text-rose-400 font-semibold tabular-nums">-$0.00</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 1.5. Risk & Drawdown Monitor (Daily & Monthly Drawdown) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      
+      <!-- Daily Drawdown Monitor Card -->
+      <div class="kpi-card rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+              <i data-lucide="shield-alert" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold text-white">Daily Drawdown Monitor</h2>
+                <span id="dailyDdStatusBadge" class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">SAFE</span>
+              </div>
+              <p class="text-[11px] text-[#8A94A6]">Penurunan intraday/harian terhadap ekuitas awal hari</p>
+            </div>
+          </div>
+          <div class="text-right font-mono">
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Limit Harian</span>
+            <span id="dailyDdLimitDisplay" class="text-xs font-semibold text-gray-300 tabular-nums">5.0% ($500.00)</span>
+          </div>
+        </div>
+
+        <!-- Metrics Row -->
+        <div class="grid grid-cols-2 gap-3 bg-[#0B0E14]/70 border border-[#232B3A]/80 rounded-xl p-3 mb-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Today's Daily DD</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5 font-mono tabular-nums">
+              <span id="todayDailyDdPct" class="text-base sm:text-lg font-bold text-white">0.00%</span>
+              <span id="todayDailyDdUsd" class="text-xs text-[#8A94A6]">($0.00)</span>
+            </div>
+            <span id="todayDailyDdDate" class="text-[10px] font-mono text-[#8A94A6] block mt-0.5">Hari ini</span>
+          </div>
+          <div class="border-l border-[#232B3A] pl-3">
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Max Historical Daily DD</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5 font-mono tabular-nums">
+              <span id="maxDailyDdPct" class="text-base sm:text-lg font-bold text-amber-400">0.00%</span>
+              <span id="maxDailyDdUsd" class="text-xs text-[#8A94A6]">($0.00)</span>
+            </div>
+            <span id="maxDailyDdDate" class="text-[10px] font-mono text-[#8A94A6] block mt-0.5">Belum ada drawdown</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar toward Daily Limit -->
+        <div>
+          <div class="flex items-center justify-between text-[11px] font-mono mb-1">
+            <span class="text-[#8A94A6]">Utilisasi Batas Daily DD (Peak)</span>
+            <span id="dailyDdUsageText" class="text-gray-300 font-semibold tabular-nums">0.0% dari limit</span>
+          </div>
+          <div class="w-full bg-[#0B0E14] h-2 rounded-full overflow-hidden border border-[#232B3A]">
+            <div id="dailyDdProgressBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Monthly Drawdown Monitor Card -->
+      <div class="kpi-card rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center">
+              <i data-lucide="trending-down" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold text-white">Monthly Drawdown Monitor</h2>
+                <span id="monthlyDdStatusBadge" class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">SAFE</span>
+              </div>
+              <p class="text-[11px] text-[#8A94A6]">Penurunan maksimum dari puncak ekuitas dalam satu bulan</p>
+            </div>
+          </div>
+          <div class="text-right font-mono">
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Limit Bulanan</span>
+            <span id="monthlyDdLimitDisplay" class="text-xs font-semibold text-gray-300 tabular-nums">10.0% ($1,000.00)</span>
+          </div>
+        </div>
+
+        <!-- Metrics Row -->
+        <div class="grid grid-cols-2 gap-3 bg-[#0B0E14]/70 border border-[#232B3A]/80 rounded-xl p-3 mb-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Current Month DD</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5 font-mono tabular-nums">
+              <span id="currentMonthDdPct" class="text-base sm:text-lg font-bold text-white">0.00%</span>
+              <span id="currentMonthDdUsd" class="text-xs text-[#8A94A6]">($0.00)</span>
+            </div>
+            <span id="currentMonthDdLabel" class="text-[10px] font-mono text-[#8A94A6] block mt-0.5">Bulan berjalan</span>
+          </div>
+          <div class="border-l border-[#232B3A] pl-3">
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Max Historical Monthly DD</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5 font-mono tabular-nums">
+              <span id="maxMonthlyDdPct" class="text-base sm:text-lg font-bold text-rose-400">0.00%</span>
+              <span id="maxMonthlyDdUsd" class="text-xs text-[#8A94A6]">($0.00)</span>
+            </div>
+            <span id="maxMonthlyDdDate" class="text-[10px] font-mono text-[#8A94A6] block mt-0.5">Belum ada drawdown</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar toward Monthly Limit -->
+        <div>
+          <div class="flex items-center justify-between text-[11px] font-mono mb-1">
+            <span class="text-[#8A94A6]">Utilisasi Batas Monthly DD (Peak)</span>
+            <span id="monthlyDdUsageText" class="text-gray-300 font-semibold tabular-nums">0.0% dari limit</span>
+          </div>
+          <div class="w-full bg-[#0B0E14] h-2 rounded-full overflow-hidden border border-[#232B3A]">
+            <div id="monthlyDdProgressBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 2. Charts Section: Equity Curve & Win/Loss Donut -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- Equity Curve Chart (2 cols on large screens) -->
+      <div class="lg:col-span-2 bg-[#151A23] border border-[#232B3A] rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+              <i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i>
+              <span>Kurva Pertumbuhan Ekuitas (Equity Curve)</span>
+            </h2>
+            <p class="text-xs text-[#8A94A6]">Akumulasi saldo akun secara kronologis setelah fee</p>
+          </div>
+          <div class="text-right font-mono">
+            <span class="text-[11px] text-[#8A94A6] block">Saldo Saat Ini</span>
+            <span id="chartCurrentBalance" class="text-sm font-bold text-white tabular-nums">$10,000.00</span>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[260px] w-full">
+          <canvas id="equityChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Win vs Loss Distribution Donut Chart -->
+      <div class="bg-[#151A23] border border-[#232B3A] rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="pie-chart" class="w-4 h-4 text-blue-400"></i>
+            <span>Distribusi Win vs Loss</span>
+          </h2>
+          <p class="text-xs text-[#8A94A6]">Rasio konsistensi eksekusi strategi</p>
+        </div>
+        <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+          <canvas id="winLossChart"></canvas>
+          <!-- Center Donut Label -->
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span id="donutCenterWinRate" class="text-xl font-bold font-mono text-white tabular-nums">0%</span>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6]">Win Rate</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#232B3A] text-center text-xs font-mono">
+          <div>
+            <span class="text-[#8A94A6] block text-[10px]">WIN</span>
+            <span id="legendWin" class="text-emerald-400 font-semibold">0</span>
+          </div>
+          <div>
+            <span class="text-[#8A94A6] block text-[10px]">LOSS</span>
+            <span id="legendLoss" class="text-rose-400 font-semibold">0</span>
+          </div>
+          <div>
+            <span class="text-[#8A94A6] block text-[10px]">BE</span>
+            <span id="legendBe" class="text-gray-400 font-semibold">0</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 3. P&L per Asset Bar Chart & Monthly Trading Calendar Heatmap -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- P&L per Asset Bar Chart (5 cols) -->
+      <div class="lg:col-span-5 bg-[#151A23] border border-[#232B3A] rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-purple-400"></i>
+            <span>Net P&L per Instrumen / Pair</span>
+          </h2>
+          <p class="text-xs text-[#8A94A6]">Performa profitabilitas berdasarkan aset yang diperdagangkan</p>
+        </div>
+        <div class="relative flex-1 min-h-[280px] w-full">
+          <canvas id="assetPnlChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Monthly Trading Calendar Heatmap (7 cols) -->
+      <div class="lg:col-span-7 bg-[#151A23] border border-[#232B3A] rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+              <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-400"></i>
+              <span>Kalender P&L Harian (Heatmap)</span>
+            </h2>
+            <p class="text-xs text-[#8A94A6]">Visualisasi profit & loss harian dalam satu bulan</p>
+          </div>
+
+          <!-- Month Navigator -->
+          <div class="flex items-center gap-2 bg-[#0B0E14] border border-[#232B3A] rounded-xl p-1">
+            <button onclick="changeCalendarMonth(-1)" class="p-1.5 rounded-lg hover:bg-[#1C2330] text-gray-300 transition cursor-pointer" title="Bulan Sebelumnya">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <span id="calendarMonthLabel" class="text-xs font-semibold font-mono px-2 min-w-[120px] text-center text-white">Desember 2026</span>
+            <button onclick="changeCalendarMonth(1)" class="p-1.5 rounded-lg hover:bg-[#1C2330] text-gray-300 transition cursor-pointer" title="Bulan Berikutnya">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Monthly Summary Strip -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#0B0E14]/60 border border-[#232B3A]/80 rounded-xl px-3.5 py-2 mb-3 text-xs">
+          <div class="flex items-center gap-4">
+            <span class="text-[#8A94A6]">P&L Bulan Ini: <strong id="calendarMonthlyPnl" class="font-mono text-emerald-400 ml-1">+$0.00</strong></span>
+            <span class="text-[#8A94A6]">Hari Aktif: <strong id="calendarActiveDays" class="font-mono text-white ml-1">0</strong></span>
+          </div>
+          <div class="flex items-center gap-3 text-[11px]">
+            <span class="flex items-center gap-1 text-[#8A94A6]"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/30 border border-emerald-500/60 inline-block"></span> Profit</span>
+            <span class="flex items-center gap-1 text-[#8A94A6]"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/30 border border-rose-500/60 inline-block"></span> Loss</span>
+          </div>
+        </div>
+
+        <!-- Calendar Grid Header (Days of Week) -->
+        <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-[#8A94A6] mb-1.5">
+          <div>Min</div>
+          <div>Sen</div>
+          <div>Sel</div>
+          <div>Rab</div>
+          <div>Kam</div>
+          <div>Jum</div>
+          <div>Sab</div>
+        </div>
+
+        <!-- Calendar Days Grid -->
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 flex-1">
+          <!-- Diisi otomatis via JavaScript -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 4. Trade Log Table Section -->
+    <section class="bg-[#151A23] border border-[#232B3A] rounded-2xl overflow-hidden">
+      <div class="p-5 border-b border-[#232B3A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="list-ordered" class="w-4 h-4 text-emerald-400"></i>
+            <span>Riwayat Eksekusi Trading (Trade Log)</span>
+          </h2>
+          <p class="text-xs text-[#8A94A6]">Klik tombol edit untuk memperbarui data atau hapus untuk menghapus entri</p>
+        </div>
+        
+        <!-- Search Input -->
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-[#8A94A6] absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input 
+            type="text" 
+            id="searchTradeInput" 
+            oninput="applyFilters()"
+            placeholder="Cari pair, setup, catatan..." 
+            class="w-full bg-[#0B0E14] border border-[#232B3A] text-xs text-white rounded-xl pl-8 pr-3 py-2 focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+      </div>
+
+      <!-- Responsive Table Wrapper -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-[#0B0E14]/70 border-b border-[#232B3A] text-[11px] font-semibold uppercase tracking-wider text-[#8A94A6]">
+              <th class="py-3.5 px-4">Tanggal</th>
+              <th class="py-3.5 px-4">Pair / Aset</th>
+              <th class="py-3.5 px-4">Posisi</th>
+              <th class="py-3.5 px-4 text-right">Entry / Exit</th>
+              <th class="py-3.5 px-4 text-right">Modal / Lev</th>
+              <th class="py-3.5 px-4 text-right">R:R</th>
+              <th class="py-3.5 px-4 text-right">Net P&L ($)</th>
+              <th class="py-3.5 px-4 text-right">ROI (%)</th>
+              <th class="py-3.5 px-4 text-center">Status</th>
+              <th class="py-3.5 px-4">Setup & Catatan</th>
+              <th class="py-3.5 px-4 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tradeTableBody" class="divide-y divide-[#232B3A]/60 text-xs">
+            <!-- Baris trade dirender via JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State jika tidak ada data -->
+      <div id="emptyTableState" class="hidden py-12 px-4 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-[#0B0E14] border border-[#232B3A] flex items-center justify-center mx-auto mb-3 text-[#8A94A6]">
+          <i data-lucide="inbox" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-sm font-semibold text-white">Tidak ada data trading ditemukan</h3>
+        <p class="text-xs text-[#8A94A6] mt-1 max-w-md mx-auto">Coba ubah filter pencarian Anda atau klik tombol "+ Tambah Trade" untuk mencatat transaksi baru.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-[#232B3A] py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-[#8A94A6]">
+    <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>AlphaTerminal Trading Journal &copy; 2026 — Penyimpanan Lokal Otomatis Aktif</span>
+      <span class="font-mono text-[11px]">Ready for Vercel Deployment</span>
+    </div>
+  </footer>
+
+  <!-- MODAL: Tambah / Edit Trade -->
+  <div id="tradeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-[#151A23] border border-[#232B3A] rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden my-auto">
+      
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-[#232B3A] flex items-center justify-between bg-[#0B0E14]/50">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <i data-lucide="pen-square" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 id="modalTitle" class="text-base font-bold text-white">Tambah Transaksi Baru</h3>
+            <p class="text-[11px] text-[#8A94A6]">Kalkulasi P&L, ROI, dan Risk:Reward berjalan otomatis</p>
+          </div>
+        </div>
+        <button onclick="closeTradeModal()" class="p-1.5 rounded-lg text-[#8A94A6] hover:text-white hover:bg-[#232B3A] transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Modal Form -->
+      <form id="tradeForm" onsubmit="handleSaveTrade(event)" class="p-6 space-y-4">
+        <input type="hidden" id="editTradeId" value="" />
+
+        <!-- Live Preview Banner di dalam Form -->
+        <div class="grid grid-cols-3 gap-3 bg-[#0B0E14] border border-[#232B3A] rounded-xl p-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Estimasi Net P&L</span>
+            <span id="previewPnl" class="text-sm sm:text-base font-bold font-mono text-gray-300 tabular-nums">$0.00</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Estimasi ROI</span>
+            <span id="previewRoi" class="text-sm sm:text-base font-bold font-mono text-gray-300 tabular-nums">0.00%</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8A94A6] block">Status & R:R</span>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span id="previewStatus" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-gray-500/20 text-gray-300">BE</span>
+              <span id="previewRR" class="text-xs font-mono text-[#8A94A6]">1:0.0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 1: Tanggal, Pair, Posisi -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Tanggal Eksekusi *</label>
+            <input type="date" id="inputDate" required class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Pair / Simbol Aset *</label>
+            <input type="text" id="inputPair" list="pairSuggestions" placeholder="BTC/USDT, XAU/USD..." required class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none focus:border-emerald-500" />
+            <datalist id="pairSuggestions">
+              <option value="BTC/USDT">
+              <option value="ETH/USDT">
+              <option value="SOL/USDT">
+              <option value="XAU/USD">
+              <option value="EUR/USD">
+              <option value="GBP/JPY">
+              <option value="NAS100">
+              <option value="BBCA">
+            </datalist>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Tipe Posisi *</label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="tradeSide" value="LONG" checked onchange="updateFormPreview()" class="peer sr-only" />
+                <div class="text-center py-2 rounded-xl text-xs font-bold border border-[#232B3A] bg-[#0B0E14] text-[#8A94A6] peer-checked:bg-emerald-500/15 peer-checked:border-emerald-500 peer-checked:text-emerald-400 transition">
+                  LONG ▲
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="tradeSide" value="SHORT" onchange="updateFormPreview()" class="peer sr-only" />
+                <div class="text-center py-2 rounded-xl text-xs font-bold border border-[#232B3A] bg-[#0B0E14] text-[#8A94A6] peer-checked:bg-rose-500/15 peer-checked:border-rose-500 peer-checked:text-rose-400 transition">
+                  SHORT ▼
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Harga Entry, Harga Exit, Stop Loss, Take Profit -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Harga Entry *</label>
+            <input type="number" id="inputEntry" step="any" min="0.000001" placeholder="0.00" required oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Harga Exit *</label>
+            <input type="number" id="inputExit" step="any" min="0.000001" placeholder="0.00" required oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Stop Loss (SL)</label>
+            <input type="number" id="inputSL" step="any" min="0" placeholder="Opsional" oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Take Profit (TP)</label>
+            <input type="number" id="inputTP" step="any" min="0" placeholder="Opsional" oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Row 3: Ukuran Posisi ($), Leverage, Fee ($) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Modal / Margin ($) *</label>
+            <input type="number" id="inputMargin" step="any" min="1" placeholder="1000" required oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Leverage (x)</label>
+            <input type="number" id="inputLeverage" step="any" min="1" value="1" oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Komisi / Fee ($)</label>
+            <input type="number" id="inputFee" step="any" min="0" value="0" oninput="updateFormPreview()" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Row 4: Strategi / Setup & Catatan / Emosi -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Strategi / Setup</label>
+            <select id="inputSetup" class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+              <option value="SMC / Order Block">SMC / Order Block</option>
+              <option value="Breakout & Retest">Breakout & Retest</option>
+              <option value="Trend Pullback">Trend Pullback</option>
+              <option value="Liquidity Sweep">Liquidity Sweep</option>
+              <option value="Supply & Demand">Supply & Demand</option>
+              <option value="Scalping Momentum">Scalping Momentum</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Catatan & Psikologi Trading</label>
+            <input type="text" id="inputNotes" placeholder="Contoh: Eksekusi disiplin sesuai rencana, FOMO, dll." class="w-full bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="pt-4 border-t border-[#232B3A] flex items-center justify-end gap-3">
+          <button type="button" onclick="closeTradeModal()" class="px-4 py-2 rounded-xl text-xs font-medium bg-[#0B0E14] hover:bg-[#1C2330] text-gray-300 border border-[#232B3A] transition cursor-pointer">
+            Batal
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-[#0B0E14] shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+            Simpan Transaksi
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Konfirmasi Reset Data (Pengganti confirm()) -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#151A23] border border-[#232B3A] rounded-2xl w-full max-w-md p-6 shadow-2xl">
+      <div class="flex items-center gap-3 text-rose-400 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-base font-bold text-white">Reset Semua Data Trading?</h3>
+      </div>
+      <p class="text-xs text-[#8A94A6] leading-relaxed mb-5">
+        Pilih apakah Anda ingin mengembalikan data ke contoh awal (Demo Data) atau mengosongkan seluruh jurnal untuk memulai dari nol.
+      </p>
+      <div class="flex flex-col sm:flex-row justify-end gap-2">
+        <button onclick="closeConfirmResetModal()" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#0B0E14] hover:bg-[#1C2330] text-gray-300 border border-[#232B3A] transition cursor-pointer">
+          Batal
+        </button>
+        <button onclick="executeReset('EMPTY')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 transition cursor-pointer">
+          Kosongkan Semua
+        </button>
+        <button onclick="executeReset('DEMO')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-[#0B0E14] transition cursor-pointer">
+          Muat Data Demo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Konfirmasi Hapus 1 Trade -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#151A23] border border-[#232B3A] rounded-2xl w-full max-w-sm p-6 shadow-2xl">
+      <h3 class="text-base font-bold text-white mb-2">Hapus Transaksi Ini?</h3>
+      <p class="text-xs text-[#8A94A6] mb-5">Tindakan ini tidak dapat dibatalkan dan akan memperbarui seluruh metrik serta grafik secara otomatis.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl text-xs font-medium bg-[#0B0E14] hover:bg-[#1C2330] text-gray-300 border border-[#232B3A] transition cursor-pointer">
+          Batal
+        </button>
+        <button id="confirmDeleteBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-400 text-white transition cursor-pointer">
+          Ya, Hapus
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * STATE & STORAGE MANAGEMENT
+     * ============================================================================
+     */
+    const STORAGE_KEY_TRADES = 'alphaterminal_trades_v1';
+    const STORAGE_KEY_CAPITAL = 'alphaterminal_capital_v1';
+    const STORAGE_KEY_DD_LIMITS = 'alphaterminal_dd_limits_v1';
+
+    let trades = [];
+    let filteredTrades = [];
+    let initialCapital = 10000;
+    let dailyDdLimitPct = 5.0;
+    let monthlyDdLimitPct = 10.0;
+    let calendarDate = new Date(); // Default bulan berjalan
+
+    // Instance Chart.js
+    let equityChartInstance = null;
+    let winLossChartInstance = null;
+    let assetPnlChartInstance = null;
+
+    /**
+     * Menghasilkan data dummy realistis pada bulan berjalan agar dashboard
+     * langsung tampak hidup, informatif, dan profesional saat pertama dibuka.
+     */
+    function getInitialDemoTrades() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+
+      const sampleData = [
+        { date: `${year}-${month}-02`, pair: 'BTC/USDT', side: 'LONG', entry: 92400, exit: 94800, sl: 91500, tp: 95000, margin: 1500, leverage: 5, fee: 4.5, setup: 'Breakout & Retest', notes: 'Konfirmasi volume tinggi saat menembus resistance H4.' },
+        { date: `${year}-${month}-03`, pair: 'XAU/USD', side: 'SHORT', entry: 2655.50, exit: 2641.00, sl: 2662.00, tp: 2640.00, margin: 1200, leverage: 10, fee: 3.0, setup: 'Liquidity Sweep', notes: 'Sweep high sesi Asia lalu rejection kuat.' },
+        { date: `${year}-${month}-05`, pair: 'ETH/USDT', side: 'LONG', entry: 3320, exit: 3265, sl: 3265, tp: 3450, margin: 1000, leverage: 5, fee: 3.2, setup: 'Trend Pullback', notes: 'Terkena SL karena berita makro mendadak.' },
+        { date: `${year}-${month}-06`, pair: 'EUR/USD', side: 'LONG', entry: 1.0520, exit: 1.0585, sl: 1.0495, tp: 1.0590, margin: 2000, leverage: 10, fee: 2.0, setup: 'SMC / Order Block', notes: 'Entry presisi di demand zone M15.' },
+        { date: `${year}-${month}-08`, pair: 'BTC/USDT', side: 'SHORT', entry: 96200, exit: 93900, sl: 97100, tp: 93800, margin: 1500, leverage: 5, fee: 4.8, setup: 'Liquidity Sweep', notes: 'Divergensi bearish RSI di timeframe H1.' },
+        { date: `${year}-${month}-10`, pair: 'SOL/USDT', side: 'LONG', entry: 215.0, exit: 228.5, sl: 209.0, tp: 230.0, margin: 800, leverage: 5, fee: 2.5, setup: 'Breakout & Retest', notes: 'Momentum altcoin sangat kuat, hold sampai mendekati TP.' },
+        { date: `${year}-${month}-11`, pair: 'XAU/USD', side: 'LONG', entry: 2630.0, exit: 2621.5, sl: 2621.5, tp: 2650.0, margin: 1200, leverage: 10, fee: 3.0, setup: 'Supply & Demand', notes: 'Entry terlalu cepat sebelum candle konfirmasi tutup.' },
+        { date: `${year}-${month}-12`, pair: 'BTC/USDT', side: 'LONG', entry: 94100, exit: 97400, sl: 93000, tp: 97500, margin: 2000, leverage: 5, fee: 6.0, setup: 'SMC / Order Block', notes: 'Setup A+ terbaik minggu ini, eksekusi sangat tenang.' },
+        { date: `${year}-${month}-14`, pair: 'EUR/USD', side: 'SHORT', entry: 1.0610, exit: 1.0550, sl: 1.0635, tp: 1.0545, margin: 1800, leverage: 10, fee: 1.8, setup: 'Trend Pullback', notes: 'Mengikuti struktur downtrend harian.' },
+        { date: `${year}-${month}-15`, pair: 'ETH/USDT', side: 'LONG', entry: 3410, exit: 3530, sl: 3360, tp: 3540, margin: 1200, leverage: 5, fee: 3.5, setup: 'Breakout & Retest', notes: 'Target tercapai bersih tanpa drawdown berarti.' }
+      ];
+
+      return sampleData.map((item, idx) => {
+        const calc = calculateTradeMetrics(item);
+        return {
+          id: 'trd_' + (Date.now() - (10 - idx) * 86400000),
+          ...item,
+          ...calc
+        };
+      });
+    }
+
+    /**
+     * Menghitung metrik finansial dari setiap trade:
+     * Net P&L ($), ROI (%), Risk-Reward Ratio (R:R), dan Status (WIN/LOSS/BE)
+     */
+    function calculateTradeMetrics({ side, entry, exit, sl, tp, margin, leverage, fee }) {
+      const entryNum = parseFloat(entry) || 0;
+      const exitNum = parseFloat(exit) || 0;
+      const slNum = parseFloat(sl) || 0;
+      const tpNum = parseFloat(tp) || 0;
+      const marginNum = parseFloat(margin) || 0;
+      const levNum = parseFloat(leverage) || 1;
+      const feeNum = parseFloat(fee) || 0;
+
+      if (entryNum <= 0 || marginNum <= 0) {
+        return { netPnl: 0, roi: 0, rr: 0, status: 'BE' };
+      }
+
+      // Perubahan persentase harga berdasarkan posisi LONG atau SHORT
+      let priceChangePct = 0;
+      if (side === 'LONG') {
+        priceChangePct = (exitNum - entryNum) / entryNum;
+      } else {
+        priceChangePct = (entryNum - exitNum) / entryNum;
+      }
+
+      const positionSize = marginNum * levNum;
+      const grossPnl = positionSize * priceChangePct;
+      const netPnl = grossPnl - feeNum;
+      const roi = (netPnl / marginNum) * 100;
+
+      // Kalkulasi Risk-Reward Ratio (R:R) jika Stop Loss diisi
+      let rr = 0;
+      if (slNum > 0) {
+        const riskPerUnit = Math.abs(entryNum - slNum);
+        // Jika TP diisi gunakan jarak TP, jika tidak gunakan realisasi jarak Exit
+        const rewardPerUnit = tpNum > 0 ? Math.abs(tpNum - entryNum) : Math.abs(exitNum - entryNum);
+        if (riskPerUnit > 0) {
+          rr = rewardPerUnit / riskPerUnit;
+        }
+      }
+
+      // Tentukan Status
+      let status = 'BE';
+      if (netPnl > 0.01) status = 'WIN';
+      else if (netPnl < -0.01) status = 'LOSS';
+
+      return {
+        netPnl: Number(netPnl.toFixed(2)),
+        roi: Number(roi.toFixed(2)),
+        rr: Number(rr.toFixed(2)),
+        status
+      };
+    }
+
+    /**
+     * Memuat data dari LocalStorage saat aplikasi dijalankan
+     */
+    function loadFromStorage() {
+      try {
+        const savedCapital = localStorage.getItem(STORAGE_KEY_CAPITAL);
+        if (savedCapital !== null && !isNaN(parseFloat(savedCapital))) {
+          initialCapital = parseFloat(savedCapital);
+          document.getElementById('initialCapitalInput').value = initialCapital;
+        }
+
+        const savedDdLimits = localStorage.getItem(STORAGE_KEY_DD_LIMITS);
+        if (savedDdLimits !== null) {
+          const parsedLimits = JSON.parse(savedDdLimits);
+          if (parsedLimits.daily > 0) {
+            dailyDdLimitPct = parseFloat(parsedLimits.daily);
+            document.getElementById('dailyDdLimitInput').value = dailyDdLimitPct;
+          }
+          if (parsedLimits.monthly > 0) {
+            monthlyDdLimitPct = parseFloat(parsedLimits.monthly);
+            document.getElementById('monthlyDdLimitInput').value = monthlyDdLimitPct;
+          }
+        }
+
+        const savedTrades = localStorage.getItem(STORAGE_KEY_TRADES);
+        if (savedTrades !== null) {
+          trades = JSON.parse(savedTrades);
+        } else {
+          trades = getInitialDemoTrades();
+          saveToStorage();
+        }
+      } catch (err) {
+        console.error('Gagal memuat LocalStorage:', err);
+        trades = getInitialDemoTrades();
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_TRADES, JSON.stringify(trades));
+        localStorage.setItem(STORAGE_KEY_CAPITAL, initialCapital.toString());
+        localStorage.setItem(STORAGE_KEY_DD_LIMITS, JSON.stringify({
+          daily: dailyDdLimitPct,
+          monthly: monthlyDdLimitPct
+        }));
+      } catch (err) {
+        console.error('Gagal menyimpan ke LocalStorage:', err);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * RENDER & UPDATE ENGINE (REAL-TIME)
+     * ============================================================================
+     */
+    function refreshDashboard() {
+      populatePairFilterOptions();
+      applyFilters();
+    }
+
+    function populatePairFilterOptions() {
+      const select = document.getElementById('filterPair');
+      const currentVal = select.value;
+      const uniquePairs = [...new Set(trades.map(t => t.pair.toUpperCase()))].sort();
+
+      select.innerHTML = '<option value="ALL">Semua Pair / Aset</option>';
+      uniquePairs.forEach(pair => {
+        const opt = document.createElement('option');
+        opt.value = pair;
+        opt.textContent = pair;
+        select.appendChild(opt);
+      });
+
+      if (uniquePairs.includes(currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    function applyFilters() {
+      const pairFilter = document.getElementById('filterPair').value;
+      const typeFilter = document.getElementById('filterType').value;
+      const statusFilter = document.getElementById('filterStatus').value;
+      const searchQuery = document.getElementById('searchTradeInput').value.trim().toLowerCase();
+
+      filteredTrades = trades.filter(t => {
+        const matchPair = pairFilter === 'ALL' || t.pair.toUpperCase() === pairFilter;
+        const matchType = typeFilter === 'ALL' || t.side === typeFilter;
+        const matchStatus = statusFilter === 'ALL' || t.status === statusFilter;
+        const matchSearch = !searchQuery || 
+          t.pair.toLowerCase().includes(searchQuery) ||
+          (t.setup && t.setup.toLowerCase().includes(searchQuery)) ||
+          (t.notes && t.notes.toLowerCase().includes(searchQuery));
+
+        return matchPair && matchType && matchStatus && matchSearch;
+      });
+
+      // Urutkan berdasarkan tanggal terbaru ke terlama untuk tabel
+      filteredTrades.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      document.getElementById('filterSummaryText').textContent = 
+        `Menampilkan ${filteredTrades.length} dari ${trades.length} transaksi`;
+
+      updateKPICards(filteredTrades);
+      updateDrawdownMetrics(filteredTrades);
+      renderCharts(filteredTrades);
+      renderCalendarHeatmap(filteredTrades);
+      renderTradeTable(filteredTrades);
+    }
+
+    /**
+     * ============================================================================
+     * DAILY & MONTHLY DRAWDOWN ENGINE (REAL-TIME)
+     * ============================================================================
+     * Menghitung:
+     * 1. Daily Drawdown: Penurunan maksimum intraday maupun akhir hari dari
+     *    ekuitas awal hari (Start-of-Day Equity) pada setiap tanggal transaksi.
+     * 2. Monthly Drawdown: Penurunan maksimum dari puncak ekuitas (High-Water Mark)
+     *    di dalam setiap bulan kalender.
+     */
+    function updateDrawdownMetrics(data) {
+      const chronological = [...data].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      let runningEquity = initialCapital;
+
+      // Tracking Daily Drawdown
+      const dailyGroups = {};
+      chronological.forEach(t => {
+        if (!dailyGroups[t.date]) dailyGroups[t.date] = [];
+        dailyGroups[t.date].push(t);
+      });
+
+      let maxDailyDdPct = 0;
+      let maxDailyDdUsd = 0;
+      let maxDailyDdDate = null;
+
+      const sortedDates = Object.keys(dailyGroups).sort();
+      const dailyResults = {};
+
+      sortedDates.forEach(dateStr => {
+        const startOfDayEquity = runningEquity > 0 ? runningEquity : initialCapital;
+        let intradayPeak = startOfDayEquity;
+        let worstDropFromStartUsd = 0;
+        let worstIntradayDropUsd = 0;
+
+        dailyGroups[dateStr].forEach(t => {
+          runningEquity += t.netPnl;
+          if (runningEquity > intradayPeak) {
+            intradayPeak = runningEquity;
+          }
+          // Penurunan dari ekuitas awal hari (standar Prop Firm Balance-based Daily DD)
+          const dropFromStart = startOfDayEquity - runningEquity;
+          if (dropFromStart > worstDropFromStartUsd) {
+            worstDropFromStartUsd = dropFromStart;
+          }
+          // Penurunan dari puncak intraday (Equity-based Trailing Intraday DD)
+          const dropFromPeak = intradayPeak - runningEquity;
+          if (dropFromPeak > worstIntradayDropUsd) {
+            worstIntradayDropUsd = dropFromPeak;
+          }
+        });
+
+        // Ambil nilai drawdown harian terbesar antara drop dari modal awal hari atau puncak intraday
+        const effectiveDailyDdUsd = Math.max(0, worstDropFromStartUsd, worstIntradayDropUsd);
+        const effectiveDailyDdPct = startOfDayEquity > 0 ? (effectiveDailyDdUsd / startOfDayEquity) * 100 : 0;
+
+        dailyResults[dateStr] = {
+          usd: effectiveDailyDdUsd,
+          pct: effectiveDailyDdPct
+        };
+
+        if (effectiveDailyDdPct > maxDailyDdPct) {
+          maxDailyDdPct = effectiveDailyDdPct;
+          maxDailyDdUsd = effectiveDailyDdUsd;
+          maxDailyDdDate = dateStr;
+        }
+      });
+
+      // Cek Today's Daily DD (berdasarkan tanggal hari ini lokal)
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayDd = dailyResults[todayStr] || { usd: 0, pct: 0 };
+
+      // Tracking Monthly Drawdown
+      const monthlyGroups = {};
+      chronological.forEach(t => {
+        const ym = t.date.slice(0, 7); // YYYY-MM
+        if (!monthlyGroups[ym]) monthlyGroups[ym] = [];
+        monthlyGroups[ym].push(t);
+      });
+
+      let eqForMonthly = initialCapital;
+      let maxMonthlyDdPct = 0;
+      let maxMonthlyDdUsd = 0;
+      let maxMonthlyDdYm = null;
+      const monthlyResults = {};
+
+      const sortedMonths = Object.keys(monthlyGroups).sort();
+      sortedMonths.forEach(ym => {
+        const startOfMonthEquity = eqForMonthly > 0 ? eqForMonthly : initialCapital;
+        let monthPeakEquity = startOfMonthEquity;
+        let worstMonthDropUsd = 0;
+
+        monthlyGroups[ym].forEach(t => {
+          eqForMonthly += t.netPnl;
+          if (eqForMonthly > monthPeakEquity) {
+            monthPeakEquity = eqForMonthly;
+          }
+          const dropUsd = monthPeakEquity - eqForMonthly;
+          if (dropUsd > worstMonthDropUsd) {
+            worstMonthDropUsd = dropUsd;
+          }
+        });
+
+        const monthDdPct = monthPeakEquity > 0 ? (worstMonthDropUsd / monthPeakEquity) * 100 : 0;
+        monthlyResults[ym] = {
+          usd: worstMonthDropUsd,
+          pct: monthDdPct
+        };
+
+        if (monthDdPct > maxMonthlyDdPct) {
+          maxMonthlyDdPct = monthDdPct;
+          maxMonthlyDdUsd = worstMonthDropUsd;
+          maxMonthlyDdYm = ym;
+        }
+      });
+
+      const currentYm = todayStr.slice(0, 7);
+      const currentMonthDd = monthlyResults[currentYm] || { usd: 0, pct: 0 };
+
+      // Format Bulan Indonesia
+      const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const formatYmLabel = (ym) => {
+        if (!ym) return 'Belum ada drawdown';
+        const [y, m] = ym.split('-').map(Number);
+        return `${monthNamesShort[m - 1]} ${y}`;
+      };
+
+      // Update UI: Daily Drawdown Card
+      const dailyLimitUsd = (initialCapital * dailyDdLimitPct) / 100;
+      document.getElementById('dailyDdLimitDisplay').textContent = `${dailyDdLimitPct.toFixed(1)}% (${formatCurrency(dailyLimitUsd, false)})`;
+
+      const todayDailyPctEl = document.getElementById('todayDailyDdPct');
+      todayDailyPctEl.textContent = `${todayDd.pct.toFixed(2)}%`;
+      todayDailyPctEl.className = `text-base sm:text-lg font-bold ${todayDd.pct > 0 ? 'text-amber-400' : 'text-white'}`;
+      document.getElementById('todayDailyDdUsd').textContent = `(-${formatCurrency(todayDd.usd, false)})`;
+      document.getElementById('todayDailyDdDate').textContent = `Tanggal: ${todayStr}`;
+
+      document.getElementById('maxDailyDdPct').textContent = `${maxDailyDdPct.toFixed(2)}%`;
+      document.getElementById('maxDailyDdUsd').textContent = `(-${formatCurrency(maxDailyDdUsd, false)})`;
+      document.getElementById('maxDailyDdDate').textContent = maxDailyDdDate && maxDailyDdPct > 0
+        ? `Terjadi pada: ${maxDailyDdDate}`
+        : 'Tidak ada drawdown tercatat';
+
+      // Progress & Status Daily DD (berdasarkan nilai tertinggi antara Today DD atau Max Historical DD)
+      const evaluatedDailyPct = Math.max(todayDd.pct, maxDailyDdPct);
+      const dailyUsageRatio = dailyDdLimitPct > 0 ? (evaluatedDailyPct / dailyDdLimitPct) * 100 : 0;
+      const dailyBar = document.getElementById('dailyDdProgressBar');
+      const dailyBadge = document.getElementById('dailyDdStatusBadge');
+
+      dailyBar.style.width = `${Math.min(100, Math.max(0, dailyUsageRatio))}%`;
+      document.getElementById('dailyDdUsageText').textContent = `${dailyUsageRatio.toFixed(1)}% dari limit (${evaluatedDailyPct.toFixed(2)}% / ${dailyDdLimitPct}%)`;
+
+      applyDdStatusStyling(dailyUsageRatio, dailyBar, dailyBadge);
+
+      // Update UI: Monthly Drawdown Card
+      const monthlyLimitUsd = (initialCapital * monthlyDdLimitPct) / 100;
+      document.getElementById('monthlyDdLimitDisplay').textContent = `${monthlyDdLimitPct.toFixed(1)}% (${formatCurrency(monthlyLimitUsd, false)})`;
+
+      const curMonthPctEl = document.getElementById('currentMonthDdPct');
+      curMonthPctEl.textContent = `${currentMonthDd.pct.toFixed(2)}%`;
+      curMonthPctEl.className = `text-base sm:text-lg font-bold ${currentMonthDd.pct > 0 ? 'text-rose-400' : 'text-white'}`;
+      document.getElementById('currentMonthDdUsd').textContent = `(-${formatCurrency(currentMonthDd.usd, false)})`;
+      document.getElementById('currentMonthDdLabel').textContent = `Periode: ${formatYmLabel(currentYm)}`;
+
+      document.getElementById('maxMonthlyDdPct').textContent = `${maxMonthlyDdPct.toFixed(2)}%`;
+      document.getElementById('maxMonthlyDdUsd').textContent = `(-${formatCurrency(maxMonthlyDdUsd, false)})`;
+      document.getElementById('maxMonthlyDdDate').textContent = maxMonthlyDdYm && maxMonthlyDdPct > 0
+        ? `Puncak DD: ${formatYmLabel(maxMonthlyDdYm)}`
+        : 'Tidak ada drawdown tercatat';
+
+      // Progress & Status Monthly DD
+      const evaluatedMonthlyPct = Math.max(currentMonthDd.pct, maxMonthlyDdPct);
+      const monthlyUsageRatio = monthlyDdLimitPct > 0 ? (evaluatedMonthlyPct / monthlyDdLimitPct) * 100 : 0;
+      const monthlyBar = document.getElementById('monthlyDdProgressBar');
+      const monthlyBadge = document.getElementById('monthlyDdStatusBadge');
+
+      monthlyBar.style.width = `${Math.min(100, Math.max(0, monthlyUsageRatio))}%`;
+      document.getElementById('monthlyDdUsageText').textContent = `${monthlyUsageRatio.toFixed(1)}% dari limit (${evaluatedMonthlyPct.toFixed(2)}% / ${monthlyDdLimitPct}%)`;
+
+      applyDdStatusStyling(monthlyUsageRatio, monthlyBar, monthlyBadge);
+    }
+
+    function applyDdStatusStyling(usageRatio, barEl, badgeEl) {
+      if (usageRatio >= 100) {
+        barEl.className = 'bg-rose-500 h-full rounded-full transition-all duration-500';
+        badgeEl.textContent = 'BREACH';
+        badgeEl.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/40';
+      } else if (usageRatio >= 70) {
+        barEl.className = 'bg-amber-500 h-full rounded-full transition-all duration-500';
+        badgeEl.textContent = 'WARNING';
+        badgeEl.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40';
+      } else {
+        barEl.className = 'bg-emerald-500 h-full rounded-full transition-all duration-500';
+        badgeEl.textContent = 'SAFE';
+        badgeEl.className = 'text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      }
+    }
+
+    /**
+     * Memperbarui seluruh 6 kartu KPI utama
+     */
+    function updateKPICards(data) {
+      const totalTrades = data.length;
+      const wins = data.filter(t => t.status === 'WIN');
+      const losses = data.filter(t => t.status === 'LOSS');
+      const bes = data.filter(t => t.status === 'BE');
+
+      const totalNetPnl = data.reduce((sum, t) => sum + t.netPnl, 0);
+      const growthPct = initialCapital > 0 ? (totalNetPnl / initialCapital) * 100 : 0;
+
+      const winRate = totalTrades > 0 ? (wins.length / totalTrades) * 100 : 0;
+
+      const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
+      const grossLoss = Math.abs(losses.reduce((sum, t) => sum + t.netPnl, 0));
+      const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss) : (grossProfit > 0 ? 99.99 : 0);
+
+      const validRRs = data.filter(t => t.rr > 0);
+      const avgRR = validRRs.length > 0 
+        ? validRRs.reduce((sum, t) => sum + t.rr, 0) / validRRs.length 
+        : 0;
+      const avgPnl = totalTrades > 0 ? totalNetPnl / totalTrades : 0;
+
+      const bestTrade = totalTrades > 0 ? Math.max(...data.map(t => t.netPnl)) : 0;
+      const worstTrade = totalTrades > 0 ? Math.min(...data.map(t => t.netPnl)) : 0;
+
+      // Update DOM KPI 1: Net P&L
+      const netPnlEl = document.getElementById('kpiNetPnl');
+      netPnlEl.textContent = formatCurrency(totalNetPnl, true);
+      netPnlEl.className = `text-xl sm:text-2xl font-bold font-mono tabular-nums ${totalNetPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const growthBadge = document.getElementById('kpiGrowthBadge');
+      growthBadge.textContent = `${growthPct >= 0 ? '+' : ''}${growthPct.toFixed(2)}%`;
+      growthBadge.className = `text-[11px] font-mono font-medium px-1.5 py-0.5 rounded ${
+        growthPct >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+      }`;
+
+      // Update DOM KPI 2: Win Rate
+      document.getElementById('kpiWinRate').textContent = `${winRate.toFixed(1)}%`;
+      const winRateBar = document.getElementById('kpiWinRateBar');
+      winRateBar.style.width = `${Math.min(100, Math.max(0, winRate))}%`;
+      winRateBar.className = `h-full rounded-full transition-all duration-500 ${winRate >= 50 ? 'bg-emerald-500' : 'bg-amber-500'}`;
+
+      // Update DOM KPI 3: Profit Factor
+      document.getElementById('kpiProfitFactor').textContent = profitFactor === 99.99 ? '∞' : profitFactor.toFixed(2);
+      document.getElementById('kpiGrossRatio').textContent = `+${formatCompact(grossProfit)} / -${formatCompact(grossLoss)}`;
+
+      // Update DOM KPI 4: Total Trades
+      document.getElementById('kpiTotalTrades').textContent = totalTrades;
+      document.getElementById('kpiWinCount').textContent = `${wins.length}W`;
+      document.getElementById('kpiLossCount').textContent = `${losses.length}L`;
+      document.getElementById('kpiBeCount').textContent = `${bes.length}BE`;
+
+      // Update DOM KPI 5: Avg R:R
+      document.getElementById('kpiAvgRR').textContent = `1 : ${avgRR.toFixed(2)}`;
+      document.getElementById('kpiExpectancy').textContent = `Avg P&L: ${formatCurrency(avgPnl, true)}`;
+
+      // Update DOM KPI 6: Best / Worst
+      document.getElementById('kpiBestTrade').textContent = bestTrade > 0 ? formatCurrency(bestTrade, true) : '$0.00';
+      document.getElementById('kpiWorstTrade').textContent = worstTrade < 0 ? formatCurrency(worstTrade, true) : '$0.00';
+
+      // Update Current Balance label on Equity Chart
+      const currentBalance = initialCapital + totalNetPnl;
+      const balEl = document.getElementById('chartCurrentBalance');
+      balEl.textContent = formatCurrency(currentBalance, false);
+      balEl.className = `text-sm font-bold tabular-nums ${currentBalance >= initialCapital ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
+
+    /**
+     * ============================================================================
+     * VISUALISASI CHART.JS (EQUITY CURVE, DONUT WIN/LOSS, BAR P&L PER ASSET)
+     * ============================================================================
+     */
+    function renderCharts(data) {
+      // 1. Persiapan Data Equity Curve (urut kronologis lama ke baru)
+      const chronological = [...data].sort((a, b) => new Date(a.date) - new Date(b.date));
+      const equityLabels = ['Start'];
+      const equityValues = [initialCapital];
+      let runningBalance = initialCapital;
+
+      chronological.forEach((t, index) => {
+        runningBalance += t.netPnl;
+        equityLabels.push(`${t.date.slice(5)} (#${index + 1})`);
+        equityValues.push(Number(runningBalance.toFixed(2)));
+      });
+
+      const isProfitOverall = runningBalance >= initialCapital;
+      const lineColor = isProfitOverall ? '#10B981' : '#EF4444';
+
+      const ctxEquity = document.getElementById('equityChart').getContext('2d');
+      if (equityChartInstance) equityChartInstance.destroy();
+
+      const gradient = ctxEquity.createLinearGradient(0, 0, 0, 260);
+      gradient.addColorStop(0, isProfitOverall ? 'rgba(16, 185, 129, 0.28)' : 'rgba(239, 68, 68, 0.28)');
+      gradient.addColorStop(1, 'rgba(11, 14, 20, 0.0)');
+
+      equityChartInstance = new Chart(ctxEquity, {
+        type: 'line',
+        data: {
+          labels: equityLabels,
+          datasets: [{
+            label: 'Saldo Ekuitas ($)',
+            data: equityValues,
+            borderColor: lineColor,
+            backgroundColor: gradient,
+            borderWidth: 2.5,
+            pointRadius: chronological.length > 25 ? 2 : 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#0B0E14',
+            pointBorderColor: lineColor,
+            pointBorderWidth: 2,
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0B0E14',
+              borderColor: '#232B3A',
+              borderWidth: 1,
+              titleColor: '#8A94A6',
+              bodyColor: '#F3F4F6',
+              padding: 10,
+              callbacks: {
+                label: (ctx) => ` Ekuitas: $${ctx.parsed.y.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(35, 43, 58, 0.4)', drawBorder: false },
+              ticks: { color: '#8A94A6', font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 8 }
+            },
+            y: {
+              grid: { color: 'rgba(35, 43, 58, 0.4)', drawBorder: false },
+              ticks: {
+                color: '#8A94A6',
+                font: { family: 'JetBrains Mono', size: 10 },
+                callback: (val) => '$' + val.toLocaleString('en-US')
+              }
+            }
+          }
+        }
+      });
+
+      // 2. Donut Chart: Win vs Loss Distribution
+      const winCount = data.filter(t => t.status === 'WIN').length;
+      const lossCount = data.filter(t => t.status === 'LOSS').length;
+      const beCount = data.filter(t => t.status === 'BE').length;
+      const winRatePct = data.length > 0 ? Math.round((winCount / data.length) * 100) : 0;
+
+      document.getElementById('donutCenterWinRate').textContent = `${winRatePct}%`;
+      document.getElementById('legendWin').textContent = winCount;
+      document.getElementById('legendLoss').textContent = lossCount;
+      document.getElementById('legendBe').textContent = beCount;
+
+      const ctxDonut = document.getElementById('winLossChart').getContext('2d');
+      if (winLossChartInstance) winLossChartInstance.destroy();
+
+      const hasData = data.length > 0;
+      winLossChartInstance = new Chart(ctxDonut, {
+        type: 'doughnut',
+        data: {
+          labels: hasData ? ['WIN', 'LOSS', 'Break Even'] : ['Belum ada data'],
+          datasets: [{
+            data: hasData ? [winCount, lossCount, beCount] : [1],
+            backgroundColor: hasData ? ['#10B981', '#EF4444', '#64748B'] : ['#232B3A'],
+            borderColor: '#151A23',
+            borderWidth: 3,
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '74%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: hasData,
+              backgroundColor: '#0B0E14',
+              borderColor: '#232B3A',
+              borderWidth: 1,
+              padding: 10
+            }
+          }
+        }
+      });
+
+      // 3. Bar Chart: Net P&L per Asset / Pair
+      const pairMap = {};
+      data.forEach(t => {
+        const key = t.pair.toUpperCase();
+        pairMap[key] = (pairMap[key] || 0) + t.netPnl;
+      });
+
+      const sortedPairs = Object.entries(pairMap).sort((a, b) => b[1] - a[1]);
+      const pairLabels = sortedPairs.map(item => item[0]);
+      const pairValues = sortedPairs.map(item => Number(item[1].toFixed(2)));
+      const barColors = pairValues.map(v => v >= 0 ? 'rgba(16, 185, 129, 0.85)' : 'rgba(239, 68, 68, 0.85)');
+
+      const ctxBar = document.getElementById('assetPnlChart').getContext('2d');
+      if (assetPnlChartInstance) assetPnlChartInstance.destroy();
+
+      assetPnlChartInstance = new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+          labels: pairLabels,
+          datasets: [{
+            label: 'Net P&L ($)',
+            data: pairValues,
+            backgroundColor: barColors,
+            borderRadius: 6,
+            maxBarThickness: 36
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0B0E14',
+              borderColor: '#232B3A',
+              borderWidth: 1,
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.parsed.y;
+                  return ` Net P&L: ${val >= 0 ? '+' : ''}$${val.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#D1D5DB', font: { family: 'JetBrains Mono', size: 11 } }
+            },
+            y: {
+              grid: { color: 'rgba(35, 43, 58, 0.4)', drawBorder: false },
+              ticks: {
+                color: '#8A94A6',
+                font: { family: 'JetBrains Mono', size: 10 },
+                callback: (val) => (val >= 0 ? '$' : '-$') + Math.abs(val)
+              }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * ============================================================================
+     * MONTHLY TRADING CALENDAR HEATMAP
+     * ============================================================================
+     */
+    function changeCalendarMonth(offset) {
+      calendarDate.setMonth(calendarDate.getMonth() + offset);
+      renderCalendarHeatmap(filteredTrades);
+    }
+
+    function renderCalendarHeatmap(data) {
+      const year = calendarDate.getFullYear();
+      const month = calendarDate.getMonth();
+
+      const monthNames = [
+        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      ];
+      document.getElementById('calendarMonthLabel').textContent = `${monthNames[month]} ${year}`;
+
+      // Kelompokkan P&L harian untuk bulan & tahun yang dipilih
+      const dailyStats = {};
+      let monthlyPnl = 0;
+
+      data.forEach(t => {
+        const [tYear, tMonth, tDay] = t.date.split('-').map(Number);
+        if (tYear === year && (tMonth - 1) === month) {
+          if (!dailyStats[tDay]) {
+            dailyStats[tDay] = { pnl: 0, count: 0 };
+          }
+          dailyStats[tDay].pnl += t.netPnl;
+          dailyStats[tDay].count += 1;
+          monthlyPnl += t.netPnl;
+        }
+      });
+
+      const activeDaysCount = Object.keys(dailyStats).length;
+      const monthlyPnlEl = document.getElementById('calendarMonthlyPnl');
+      monthlyPnlEl.textContent = formatCurrency(monthlyPnl, true);
+      monthlyPnlEl.className = `font-mono ml-1 ${monthlyPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('calendarActiveDays').textContent = `${activeDaysCount} hari`;
+
+      const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0 = Minggu
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      const grid = document.getElementById('calendarGrid');
+      grid.innerHTML = '';
+
+      // Sel kosong sebelum tanggal 1
+      for (let i = 0; i < firstDayOfMonth; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'min-h-[58px] sm:min-h-[66px] rounded-xl bg-[#0B0E14]/30 border border-transparent';
+        grid.appendChild(emptyCell);
+      }
+
+      // Render setiap hari dalam bulan
+      for (let day = 1; day <= daysInMonth; day++) {
+        const stat = dailyStats[day];
+        const cell = document.createElement('div');
+
+        let cellStyle = 'bg-[#0B0E14]/80 border-[#232B3A]/70 text-gray-400';
+        let pnlHtml = '';
+        let countHtml = '';
+
+        if (stat) {
+          if (stat.pnl > 0) {
+            cellStyle = 'bg-emerald-500/15 border-emerald-500/40 hover:bg-emerald-500/25 text-white';
+            pnlHtml = `<div class="text-[10px] sm:text-xs font-bold font-mono text-emerald-400 truncate tabular-nums">+${formatCompact(stat.pnl)}</div>`;
+          } else if (stat.pnl < 0) {
+            cellStyle = 'bg-rose-500/15 border-rose-500/40 hover:bg-rose-500/25 text-white';
+            pnlHtml = `<div class="text-[10px] sm:text-xs font-bold font-mono text-rose-400 truncate tabular-nums">-${formatCompact(Math.abs(stat.pnl))}</div>`;
+          } else {
+            cellStyle = 'bg-gray-500/15 border-gray-500/40 text-white';
+            pnlHtml = `<div class="text-[10px] sm:text-xs font-bold font-mono text-gray-300">$0</div>`;
+          }
+          countHtml = `<div class="text-[9px] text-[#8A94A6] font-mono">${stat.count} trd</div>`;
+        }
+
+        cell.className = `min-h-[58px] sm:min-h-[66px] p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between transition ${cellStyle}`;
+        cell.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono font-semibold">${day}</span>
+            ${countHtml}
+          </div>
+          <div class="mt-1">${pnlHtml}</div>
+        `;
+        grid.appendChild(cell);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * RENDER TRADE LOG TABLE
+     * ============================================================================
+     */
+    function renderTradeTable(data) {
+      const tbody = document.getElementById('tradeTableBody');
+      const emptyState = document.getElementById('emptyTableState');
+
+      tbody.innerHTML = '';
+
+      if (data.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      data.forEach(t => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-[#1C2330]/60 transition group';
+
+        const isLong = t.side === 'LONG';
+        const sideBadge = isLong
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">LONG ▲</span>`
+          : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">SHORT ▼</span>`;
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-500/20 text-gray-300">BE</span>`;
+        if (t.status === 'WIN') {
+          statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">WIN</span>`;
+        } else if (t.status === 'LOSS') {
+          statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">LOSS</span>`;
+        }
+
+        const pnlColor = t.netPnl > 0 ? 'text-emerald-400' : (t.netPnl < 0 ? 'text-rose-400' : 'text-gray-300');
+
+        tr.innerHTML = `
+          <td class="py-3.5 px-4 font-mono text-gray-300 whitespace-nowrap">${t.date}</td>
+          <td class="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">${escapeHtml(t.pair.toUpperCase())}</td>
+          <td class="py-3.5 px-4 whitespace-nowrap">${sideBadge}</td>
+          <td class="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+            <div class="text-gray-200">${formatPrice(t.entry)}</div>
+            <div class="text-[11px] text-[#8A94A6]">→ ${formatPrice(t.exit)}</div>
+          </td>
+          <td class="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+            <div class="text-gray-200">$${Number(t.margin).toLocaleString('en-US')}</div>
+            <div class="text-[11px] text-[#8A94A6]">${t.leverage}x Lev</div>
+          </td>
+          <td class="py-3.5 px-4 text-right font-mono tabular-nums text-gray-300 whitespace-nowrap">
+            ${t.rr > 0 ? `1:${t.rr.toFixed(2)}` : '-'}
+          </td>
+          <td class="py-3.5 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap ${pnlColor}">
+            ${formatCurrency(t.netPnl, true)}
+          </td>
+          <td class="py-3.5 px-4 text-right font-mono font-medium tabular-nums whitespace-nowrap ${pnlColor}">
+            ${t.roi >= 0 ? '+' : ''}${t.roi.toFixed(2)}%
+          </td>
+          <td class="py-3.5 px-4 text-center whitespace-nowrap">${statusBadge}</td>
+          <td class="py-3.5 px-4 max-w-[220px]">
+            <div class="text-gray-200 font-medium truncate">${escapeHtml(t.setup || '-')}</div>
+            <div class="text-[11px] text-[#8A94A6] truncate" title="${escapeHtml(t.notes || '')}">${escapeHtml(t.notes || '-')}</div>
+          </td>
+          <td class="py-3.5 px-4 text-center whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
+              <button onclick="openTradeModal('${t.id}')" class="p-1.5 rounded-lg text-[#8A94A6] hover:text-emerald-400 hover:bg-emerald-500/10 transition cursor-pointer" title="Edit Trade">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="promptDeleteTrade('${t.id}')" class="p-1.5 rounded-lg text-[#8A94A6] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer" title="Hapus Trade">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Re-inisialisasi ikon Lucide pada baris yang baru dirender
+      lucide.createIcons();
+    }
+
+    /**
+     * ============================================================================
+     * MODAL & CRUD OPERATIONS (ADD, EDIT, DELETE, RESET, EXPORT)
+     * ============================================================================
+     */
+    function openTradeModal(tradeId = null) {
+      const modal = document.getElementById('tradeModal');
+      const form = document.getElementById('tradeForm');
+      form.reset();
+
+      if (tradeId) {
+        const trade = trades.find(t => t.id === tradeId);
+        if (!trade) return;
+
+        document.getElementById('modalTitle').textContent = 'Edit Transaksi Trading';
+        document.getElementById('editTradeId').value = trade.id;
+        document.getElementById('inputDate').value = trade.date;
+        document.getElementById('inputPair').value = trade.pair;
+        
+        const radios = document.getElementsByName('tradeSide');
+        radios.forEach(r => r.checked = (r.value === trade.side));
+
+        document.getElementById('inputEntry').value = trade.entry;
+        document.getElementById('inputExit').value = trade.exit;
+        document.getElementById('inputSL').value = trade.sl || '';
+        document.getElementById('inputTP').value = trade.tp || '';
+        document.getElementById('inputMargin').value = trade.margin;
+        document.getElementById('inputLeverage').value = trade.leverage || 1;
+        document.getElementById('inputFee').value = trade.fee || 0;
+        document.getElementById('inputSetup').value = trade.setup || 'SMC / Order Block';
+        document.getElementById('inputNotes').value = trade.notes || '';
+      } else {
+        document.getElementById('modalTitle').textContent = 'Tambah Transaksi Baru';
+        document.getElementById('editTradeId').value = '';
+        document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('inputLeverage').value = 1;
+        document.getElementById('inputFee').value = 0;
+      }
+
+      updateFormPreview();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTradeModal() {
+      const modal = document.getElementById('tradeModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateFormPreview() {
+      const side = document.querySelector('input[name="tradeSide"]:checked')?.value || 'LONG';
+      const entry = document.getElementById('inputEntry').value;
+      const exit = document.getElementById('inputExit').value;
+      const sl = document.getElementById('inputSL').value;
+      const tp = document.getElementById('inputTP').value;
+      const margin = document.getElementById('inputMargin').value;
+      const leverage = document.getElementById('inputLeverage').value;
+      const fee = document.getElementById('inputFee').value;
+
+      const calc = calculateTradeMetrics({ side, entry, exit, sl, tp, margin, leverage, fee });
+
+      const pnlEl = document.getElementById('previewPnl');
+      const roiEl = document.getElementById('previewRoi');
+      const statusEl = document.getElementById('previewStatus');
+      const rrEl = document.getElementById('previewRR');
+
+      pnlEl.textContent = formatCurrency(calc.netPnl, true);
+      pnlEl.className = `text-sm sm:text-base font-bold font-mono tabular-nums ${
+        calc.netPnl > 0 ? 'text-emerald-400' : (calc.netPnl < 0 ? 'text-rose-400' : 'text-gray-300')
+      }`;
+
+      roiEl.textContent = `${calc.roi >= 0 ? '+' : ''}${calc.roi.toFixed(2)}%`;
+      roiEl.className = `text-sm sm:text-base font-bold font-mono tabular-nums ${
+        calc.roi > 0 ? 'text-emerald-400' : (calc.roi < 0 ? 'text-rose-400' : 'text-gray-300')
+      }`;
+
+      statusEl.textContent = calc.status;
+      if (calc.status === 'WIN') {
+        statusEl.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400';
+      } else if (calc.status === 'LOSS') {
+        statusEl.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-400';
+      } else {
+        statusEl.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-gray-500/20 text-gray-300';
+      }
+
+      rrEl.textContent = calc.rr > 0 ? `1:${calc.rr.toFixed(2)}` : '1:0.0';
+    }
+
+    function handleSaveTrade(event) {
+      event.preventDefault();
+
+      const editId = document.getElementById('editTradeId').value;
+      const side = document.querySelector('input[name="tradeSide"]:checked').value;
+
+      const rawTrade = {
+        date: document.getElementById('inputDate').value,
+        pair: document.getElementById('inputPair').value.trim().toUpperCase(),
+        side,
+        entry: parseFloat(document.getElementById('inputEntry').value),
+        exit: parseFloat(document.getElementById('inputExit').value),
+        sl: parseFloat(document.getElementById('inputSL').value) || 0,
+        tp: parseFloat(document.getElementById('inputTP').value) || 0,
+        margin: parseFloat(document.getElementById('inputMargin').value),
+        leverage: parseFloat(document.getElementById('inputLeverage').value) || 1,
+        fee: parseFloat(document.getElementById('inputFee').value) || 0,
+        setup: document.getElementById('inputSetup').value,
+        notes: document.getElementById('inputNotes').value.trim()
+      };
+
+      const metrics = calculateTradeMetrics(rawTrade);
+
+      if (editId) {
+        const idx = trades.findIndex(t => t.id === editId);
+        if (idx !== -1) {
+          trades[idx] = { id: editId, ...rawTrade, ...metrics };
+          showToast('Transaksi berhasil diperbarui!', 'success');
+        }
+      } else {
+        const newTrade = {
+          id: 'trd_' + Date.now(),
+          ...rawTrade,
+          ...metrics
+        };
+        trades.push(newTrade);
+        showToast('Transaksi baru berhasil ditambahkan!', 'success');
+      }
+
+      saveToStorage();
+      refreshDashboard();
+      closeTradeModal();
+    }
+
+    // Delete Flow
+    let pendingDeleteId = null;
+    function promptDeleteTrade(id) {
+      pendingDeleteId = id;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+      if (pendingDeleteId) {
+        trades = trades.filter(t => t.id !== pendingDeleteId);
+        saveToStorage();
+        refreshDashboard();
+        showToast('Transaksi telah dihapus.', 'info');
+      }
+      closeDeleteModal();
+    });
+
+    // Reset Data Flow
+    function openConfirmResetModal() {
+      const modal = document.getElementById('resetModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmResetModal() {
+      const modal = document.getElementById('resetModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function executeReset(mode) {
+      if (mode === 'EMPTY') {
+        trades = [];
+        showToast('Semua data transaksi berhasil dikosongkan.', 'info');
+      } else {
+        trades = getInitialDemoTrades();
+        initialCapital = 10000;
+        document.getElementById('initialCapitalInput').value = initialCapital;
+        showToast('Data demo berhasil dimuat ulang.', 'success');
+      }
+      saveToStorage();
+      refreshDashboard();
+      closeConfirmResetModal();
+    }
+
+    // Export CSV
+    function exportToCSV() {
+      if (trades.length === 0) {
+        showToast('Tidak ada data untuk diekspor.', 'error');
+        return;
+      }
+
+      const headers = ['ID', 'Tanggal', 'Pair', 'Posisi', 'Entry', 'Exit', 'StopLoss', 'TakeProfit', 'Modal($)', 'Leverage', 'Fee($)', 'Net_PnL($)', 'ROI(%)', 'RR', 'Status', 'Setup', 'Catatan'];
+      const rows = trades.map(t => [
+        t.id,
+        t.date,
+        t.pair,
+        t.side,
+        t.entry,
+        t.exit,
+        t.sl,
+        t.tp,
+        t.margin,
+        t.leverage,
+        t.fee,
+        t.netPnl,
+        t.roi,
+        t.rr,
+        t.status,
+        `"${(t.setup || '').replace(/"/g, '""')}"`,
+        `"${(t.notes || '').replace(/"/g, '""')}"`
+      ]);
+
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `AlphaTerminal_Journal_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast('File CSV berhasil diunduh!', 'success');
+    }
+
+    /**
+     * ============================================================================
+     * HELPER & FORMATTING FUNCTIONS
+     * ============================================================================
+     */
+    function formatCurrency(val, showSign = false) {
+      const absVal = Math.abs(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (val > 0) return `${showSign ? '+' : ''}$${absVal}`;
+      if (val < 0) return `-$${absVal}`;
+      return `$${absVal}`;
+    }
+
+    function formatCompact(val) {
+      if (Math.abs(val) >= 1000) {
+        return '$' + (val / 1000).toFixed(1) + 'k';
+      }
+      return '$' + val.toFixed(0);
+    }
+
+    function formatPrice(price) {
+      const num = Number(price);
+      if (num < 10) return num.toFixed(4);
+      if (num < 1000) return num.toFixed(2);
+      return num.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      
+      const borderColors = {
+        success: 'border-emerald-500/50 text-emerald-300',
+        error: 'border-rose-500/50 text-rose-300',
+        info: 'border-blue-500/50 text-blue-300'
+      };
+
+      toast.className = `toast-enter pointer-events-auto bg-[#151A23] border ${borderColors[type] || borderColors.info} px-4 py-3 rounded-xl shadow-2xl text-xs font-medium flex items-center gap-2.5`;
+      toast.innerHTML = `
+        <span class="w-2 h-2 rounded-full ${type === 'success' ? 'bg-emerald-400' : (type === 'error' ? 'bg-rose-400' : 'bg-blue-400')}"></span>
+        <span>${escapeHtml(message)}</span>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    /**
+     * ============================================================================
+     * INITIALIZATION
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      loadFromStorage();
+      refreshDashboard();
+
+      // Listener perubahan modal awal
+      document.getElementById('initialCapitalInput').addEventListener('change', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0) {
+          initialCapital = val;
+          saveToStorage();
+          refreshDashboard();
+          showToast('Modal awal berhasil diperbarui.', 'info');
+        }
+      });
+
+      // Listener perubahan Daily Drawdown Limit (%)
+      document.getElementById('dailyDdLimitInput').addEventListener('change', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0 && val <= 100) {
+          dailyDdLimitPct = val;
+          saveToStorage();
+          refreshDashboard();
+          showToast(`Batas Daily Drawdown diatur ke ${val}%.`, 'info');
+        }
+      });
+
+      // Listener perubahan Monthly Drawdown Limit (%)
+      document.getElementById('monthlyDdLimitInput').addEventListener('change', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0 && val <= 100) {
+          monthlyDdLimitPct = val;
+          saveToStorage();
+          refreshDashboard();
+          showToast(`Batas Monthly Drawdown diatur ke ${val}%.`, 'info');
+        }
+      });
+    });
+  </script>
+</body>
+</html>
